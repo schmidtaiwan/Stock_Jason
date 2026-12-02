@@ -9215,6 +9215,16 @@
         .slice(-n);
     },
     soxIndexHistory: async function () {
+      // 同源快照由排程在美股收盤後更新，避免瀏覽器 CORS／公共代理失效。
+      try {
+        const response = await fetch("data/sox-history.json?t=" + Math.floor(Date.now() / 300000), {
+          cache: "no-store", signal: AbortSignal.timeout(15000)
+        });
+        if (!response.ok) throw new Error("歷史資料 HTTP " + response.status);
+        const pack = await response.json();
+        if (!pack.results || pack.results.length !== 2) throw new Error("歷史資料格式錯誤");
+        return pack.results;
+      } catch (error) { /* 同源檔案不存在時才嘗試即時來源 */ }
       return Promise.all(["^SOX", "^TWII"].map(function (symbol) {
         return yahooChart(symbol, "interval=1d&period1=1672444800&period2=" + Math.floor(Date.now() / 1000));
       }));
