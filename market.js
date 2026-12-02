@@ -9214,6 +9214,11 @@
         .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; })
         .slice(-n);
     },
+    soxIndexHistory: async function () {
+      return Promise.all(["^SOX", "^TWII"].map(function (symbol) {
+        return yahooChart(symbol, "interval=1d&period1=1672444800&period2=" + Math.floor(Date.now() / 1000));
+      }));
+    },
     globalSixAnalysis: globalSixAnalysis
   };
 })(window);

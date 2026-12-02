@@ -1,13 +1,14 @@
 (function () {
-  const PAGE_BUILD = 327;
-  const PAGE_DATE = "2026-11-27";
+  const PAGE_BUILD = 328;
+  const PAGE_DATE = "2026-12-02";
   const PAGE_UPDATE_NOTES = {
     322: "自選股新增融資維持率（估）與融資餘額。",
     323: "點頁首「連線」即可展開五個連線燈號。",
     324: "「分析」新增台股代號查詢，可依產業、ETF 類型及 AI 概念篩選。",
     325: "台股代號查詢的股票名稱與代號字體同大小。",
     326: "個股頁新增均價換算，即時計算加買後均價與總股數。",
-    327: "均價換算自動帶入個股庫存股數與成本均價。"
+    327: "均價換算自動帶入個股庫存股數與成本均價。",
+    328: "動向新增費半對應台股今日點數預估、歷史模型與回測。"
   };
   /** 足跡判斷：盤中 08:30–13:30 每 15 分鐘更新一次 */
   const TAPE_JUDGE_INTERVAL_MS = 15 * 60_000;
@@ -9994,6 +9995,7 @@
   }
 
   async function loadPulse() {
+    if (window.SoxEstimate) window.SoxEstimate.load();
     const status = $("pulse-status");
     const box = $("pulse-out");
     if (!M || !M.twPulse) {

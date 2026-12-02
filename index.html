@@ -16,12 +16,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app.css?v=327&i=327">
+  <link rel="stylesheet" href="app.css?v=328&i=328">
   <!-- 舊版快取 index 時，仍靠這段比 build.json 強制換頁（勿依賴 alert） -->
   <script>
   (function () {
     // 必須與 app.js PAGE_BUILD 同步；過舊會誤判而無限 location.replace 閃頁
-    var PAGE = 327;
+    var PAGE = 328;
     function go(remote) {
       try {
         var u = new URL(location.href);
@@ -279,6 +279,10 @@
           <h2>台股動向</h2>
           <button id="pulse-refresh" class="ghost" type="button">全部更新</button>
         </div>
+        <section class="card pulse-block" aria-label="台股今日點數預估">
+          <div class="watch-head"><h3>台股今日點數預估</h3><button id="sox-estimate-refresh" class="ghost" type="button">更新預估</button></div>
+          <div id="sox-estimate" role="status" aria-live="polite">進入動向後載入費半與台股歷史日線…</div>
+        </section>
         <div id="us-board" class="us-board pulse-block" aria-label="美股觀察">
           <div class="pulse-fold-bar">
             <button id="us-board-fold" class="ghost chart-fold-btn pulse-fold-btn" type="button" aria-pressed="true" aria-expanded="true" aria-controls="us-board-body">
@@ -734,7 +738,7 @@
   <script>
   (function () {
     // 用網址 ?v= 載入腳本；同時帶 index 寫死的 i=PAGE，避免 Fastly 把舊 app.js 當 ?v=311 回傳
-    var PAGE = 327;
+    var PAGE = 328;
     var v = String(PAGE);
     try {
       var q = new URLSearchParams(location.search).get("v");
@@ -751,6 +755,7 @@
       "liveBridge.js",
       "sakata.js",
       "market.js",
+      "sox-estimate.js",
       "chips.js",
       "app.js"
     ];

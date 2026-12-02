@@ -3308,6 +3308,10 @@ th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line
 
 .stock-top { display: grid; gap: 8px; }
 .stock-focus strong { font-size: 16px; }
+.sox-estimate-value { font-size: 32px; font-weight: 700; color: #f5c542; margin: 12px 0; }
+.sox-model-scroll { overflow-x: auto; }
+.sox-model-scroll table { width: 100%; font-size: 13px; white-space: nowrap; border-collapse: collapse; }
+.sox-model-scroll th, .sox-model-scroll td { padding: 8px; text-align: right; }
 .stock-focus { flex-wrap: wrap; gap: 8px; }
 .stock-focus #stock-average-toggle { margin-left: auto; padding: 8px 10px; white-space: nowrap; }
 .stock-average { margin: 12px 0; padding: 14px; border: 1px solid var(--line, #30404d); border-radius: 16px; background: #18212a; }
