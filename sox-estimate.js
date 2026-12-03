@@ -43,7 +43,7 @@
     const age = (Date.parse(today) - Date.parse(latest.date))/86400000;
     if (age > 4 || (Date.parse(today) - Date.parse(base.date))/86400000 > 7) throw new Error("行情資料過舊，暫停今日預估，請更新後重試");
     const previousSox = latestBefore(sox, base.date);
-    if (!previousSox || latest.date <= previousSox.date) throw new Error("尚無可對應今日的新增費半收盤，暫不預估");
+    if (!previousSox || latest.date <= previousSox.date) throw new Error("歷史資料尚未更新：費半最新收盤 " + latest.date + "，台股基準 " + base.date + "。下方報價為另一資料來源，不能直接視為已收盤日線；請稍後按更新預估。");
     const samples = [];
     for (let i = 1; i < tw.length; i++) {
       const current = tw[i], prev = tw[i-1];
@@ -99,7 +99,7 @@
         '<div class="sox-model-scroll"><table><thead><tr><th>點數對照模型</th><th>樣本數</th><th>對應點數</th><th>r</th><th>R²</th></tr></thead><tbody>' +
         r.models.map(function (m) { return '<tr><td>' + m.label + '</td><td>' + (m.model ? m.model.n : '—') + '</td><td>' + (m.model ? fmt(m.estimate) : '—') + '</td><td>' + (m.model ? m.model.r.toFixed(3) : '—') + '</td><td>' + (m.model ? m.model.r2.toFixed(3) : '—') + '</td></tr>'; }).join('') +
         '</tbody></table></div><p class="fine">配對期間 ' + r.samples[0].date + '～' + r.samples[r.samples.length-1].date + '，共 ' + r.samples.length + ' 筆。點數迴歸僅供長短期位置對照，不混入今日預估；共同趨勢可能造成高相關。</p></details>' +
-        '<p class="fine">來源：Yahoo Finance ^SOX／^TWII 日線。美股交易日對齊其後台股交易日，台灣連假使用累計費半變動。預測區間為線性模型近似值，非保證；未納入匯率、期貨與突發消息。</p>';
+        '<p class="fine">來源：Yahoo Finance ^SOX／^TWII 日線，台股近期收盤以證交所官方月報補齊。美股交易日對齊其後台股交易日，台灣連假使用累計費半變動。預測區間為線性模型近似值，非保證；未納入匯率、期貨與突發消息。</p>';
       loadedAt = Date.now();
     } catch (err) { out.textContent = "暫無預估：" + err.message; }
     finally { running = false; }
