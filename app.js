@@ -1,6 +1,6 @@
 (function () {
-  const PAGE_BUILD = 330;
-  const PAGE_DATE = "2026-12-03";
+  const PAGE_BUILD = 331;
+  const PAGE_DATE = "2026-12-08";
   const PAGE_UPDATE_NOTES = {
     322: "自選股新增融資維持率（估）與融資餘額。",
     323: "點頁首「連線」即可展開五個連線燈號。",
@@ -1632,11 +1632,6 @@
   }
 
   function getTwiiSourcePref() {
-    if (!canPickTwiiSource()) return "mis";
-    try {
-      const v = String(localStorage.getItem(TWII_SRC_KEY) || "").toLowerCase();
-      if (v === "fubon" || v === "mis") return v;
-    } catch (err) { /* ignore */ }
     return "mis";
   }
 
@@ -1653,9 +1648,7 @@
     box.classList.toggle("twii-pickable", ok);
     box.setAttribute("role", ok ? "button" : "group");
     box.tabIndex = ok ? 0 : -1;
-    box.title = ok
-      ? "點擊選擇台股來源：富邦 API（報價＋足跡）或證交所 MIS"
-      : "加權指數（證交所 MIS）";
+    box.title = "加權指數（證交所 MIS，個股缺價改 Yahoo）";
   }
 
   function closeTwiiSourceMenu() {
@@ -1695,10 +1688,7 @@
     }
     const cur = getTwiiSourcePref();
     menu.innerHTML =
-      '<button type="button" class="twii-src-opt" data-twii-src="mis" aria-pressed="' +
-      (cur === "mis" ? "true" : "false") + '">證交所 MIS</button>' +
-      '<button type="button" class="twii-src-opt" data-twii-src="fubon" aria-pressed="' +
-      (cur === "fubon" ? "true" : "false") + '">富邦 API</button>';
+      '<button type="button" class="twii-src-opt" data-twii-src="mis" aria-pressed="true">證交所 MIS</button>';
     const box = $("twii-box");
     if (box) {
       const r = box.getBoundingClientRect();
@@ -1726,9 +1716,7 @@
       return;
     }
     srcEl.textContent = "證交所";
-    srcEl.title = canPickTwiiSource()
-      ? "目前證交所 MIS（點擊可改富邦 API）"
-      : "台灣證交所 MIS";
+    srcEl.title = "台灣證交所 MIS（個股缺價改 Yahoo）";
     syncTwiiMisFlash();
   }
 
@@ -7563,8 +7551,8 @@
         }
       }
 
-      // 選富邦：報價＋分時足跡；Bridge 與 Drive 並行（連不到 Tailscale 時 Drive 仍可用）
-      if (wantFubon || bridgeConfigured || driveReady) {
+      // 網頁報價不再讀富邦 Live Bridge／Drive
+      if (false && (wantFubon || bridgeConfigured || driveReady)) {
         if (M.hydrateFubonFromDrive) {
           try {
             await M.hydrateFubonFromDrive([code], {

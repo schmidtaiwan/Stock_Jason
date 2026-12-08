@@ -994,7 +994,7 @@
       });
     }
     if (tw.length) {
-      // 台股即時只留證交所 MIS，不改走鉅亨／Yahoo
+      // 台股即時：證交所 MIS，缺價再 Yahoo（不走富邦）
       const codes = tw.map(function (id) { return id.slice(3); });
       let board = {};
       try {
@@ -1005,6 +1005,13 @@
       Object.keys(board).forEach(function (code) {
         const row = board[code];
         if (row && row.secid) out[row.secid] = row;
+      });
+      const yahooTw = tw.filter(function (id) { return !out[id]; });
+      await mapPool(yahooTw, 4, async function (id) {
+        try {
+          const quote = await yahooQuote(id);
+          if (quote && quote.price > 0) out[id] = quote;
+        } catch (errY) { /* ignore */ }
       });
     }
     return out;
@@ -3409,13 +3416,9 @@
   let fubonDriveSnap = null;
   let fubonDriveReadAt = 0;
 
-  /** 與頁首加權來源同步：選富邦時台股報價／足跡優先 Live Bridge */
+  /** 網頁報價不再使用富邦（Live Bridge／Drive）。 */
   function preferFubonQuotes() {
-    try {
-      return String(localStorage.getItem(TW_QUOTE_SRC_KEY) || "").toLowerCase() === "fubon";
-    } catch (err) {
-      return false;
-    }
+    return false;
   }
 
   function slimFubonQuote(q, sourceTag) {
@@ -3478,6 +3481,8 @@
 
   async function hydrateFubonFromDrive(needIds, opts) {
     opts = opts || {};
+    // 網頁只抓 MIS／Yahoo，不再讀富邦 live。
+    return 0;
     if (!(needIds && needIds.length)) return 0;
     const now = Date.now();
     const sessionOpen = isTwSessionOpen();
@@ -3551,6 +3556,7 @@
   }
 
   async function fetchFubonTapeFromDrive(code, dateYmd) {
+    return null;
     function todayTw() {
       try {
         return new Intl.DateTimeFormat("en-CA", {
@@ -4753,9 +4759,9 @@
 
   function misCacheGet(code) {
     const hit = misQuoteCache.get(String(code || "").toUpperCase());
-    if (!hit) return null;
-    // Bridge／Drive 灌入的最後一盤：休市可留著，勿用 10s TTL 清掉
-    if (hit.fromFubonDrive || hit.fromDrive) {
+    if (!hit || hit.fromFubonDrive) return null;
+    // Drive 灌入的最後一盤：休市可留著，勿用 10s TTL 清掉
+    if (hit.fromDrive) {
       const ttl = isTwSessionOpen() ? Math.max(MIS_CACHE_MS, 120_000) : (7 * 86400000);
       if (Date.now() - hit.at > ttl) return null;
       return hit.quote;
@@ -4945,9 +4951,9 @@
       (ids || []).forEach(function (id) {
         if (byCode[id] && byCode[id].price > 0) return;
         const hit = misQuoteCache.get(id);
-        if (!hit || !hit.quote || !(hit.quote.price > 0)) return;
-        // 選富邦或 Bridge 在線／休市：允許富邦快取當成交價
-        if (wantFubon || bridgeOn || !isTwSessionOpen()) {
+        if (!hit || hit.fromFubonDrive || !hit.quote || !(hit.quote.price > 0)) return;
+        // 休市可沿用 MIS／Yahoo 快取；富邦快取不再當成交價
+        if (bridgeOn || !isTwSessionOpen()) {
           byCode[id] = hit.quote;
           return;
         }
@@ -5002,9 +5008,21 @@
             return;
           }
           const hit = misQuoteCache.get(id);
-          if (hit && hit.quote && hit.quote.price > 0) byCode[id] = hit.quote;
+          if (hit && !hit.fromFubonDrive && hit.quote && hit.quote.price > 0) byCode[id] = hit.quote;
         });
       }
+    }
+    missing = codes.filter(function (id) { return !(byCode[id] && byCode[id].price > 0); });
+    if (missing.length) {
+      await mapPool(missing, 4, async function (id) {
+        try {
+          const quote = await yahooQuote("178." + id);
+          if (quote && quote.price > 0) {
+            byCode[id] = quote;
+            quote.source = "yahoo";
+          }
+        } catch (errY) { /* ignore */ }
+      });
     }
     return list.map(function (item) {
       const code = watchItemCode(item);
@@ -5081,6 +5099,7 @@
   }
 
   async function fubonTwiiQuote() {
+    return null;
     const codes = ["IX0001", "TWSE", "T00"];
     // 先直接讀 Live Bridge／Drive 快照（不依賴 cache 年齡閘）
     const B = fubonLiveBridgeApi();
