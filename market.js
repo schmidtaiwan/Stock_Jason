@@ -1689,11 +1689,9 @@
       if (got) return got;
     }
 
-    // 1) MIS 上市 180 日  2) 富邦自選備援
+    // 日 K 只用 MIS 雲端包，不再讀富邦歷史
     let got = await fromBridgeMis();
     if (!got) got = await fromDriveMis();
-    if (!got) got = await fromBridgeDaily();
-    if (!got) got = await fromDriveDaily();
     return got;
   }
 

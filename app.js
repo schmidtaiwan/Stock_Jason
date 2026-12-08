@@ -1,5 +1,5 @@
 (function () {
-  const PAGE_BUILD = 331;
+  const PAGE_BUILD = 332;
   const PAGE_DATE = "2026-12-08";
   const PAGE_UPDATE_NOTES = {
     322: "自選股新增融資維持率（估）與融資餘額。",
