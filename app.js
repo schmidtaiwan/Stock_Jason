@@ -1,5 +1,5 @@
 (function () {
-  const PAGE_BUILD = 332;
+  const PAGE_BUILD = 333;
   const PAGE_DATE = "2026-12-08";
   const PAGE_UPDATE_NOTES = {
     322: "自選股新增融資維持率（估）與融資餘額。",
@@ -148,6 +148,8 @@
   let saveTimer = 0;
   let importRows = [];
   let liveTimer = 0;
+  let holdingsQuoteTimer = 0;
+  let holdingsQuoteBusy = false;
   let twiiTimer = 0;
   let liveBusy = false;
   const alertSent = {};
@@ -4342,6 +4344,7 @@
     if (liveTimer) clearInterval(liveTimer);
     // 5 秒：開盤自選即時；並讓 LiveBridge 判定「網頁在線」而優先 HTTP、降頻 Drive
     liveTimer = setInterval(liveTick, 5000);
+    syncHoldingsQuoteClock();
     startTwiiClock();
     startTapeJudgeClock();
     document.addEventListener("visibilitychange", function () {
@@ -4355,6 +4358,7 @@
         loadUsBoard({ quiet: true });
       }
       if (!document.hidden && isTapeJudgeWindow()) runTapeJudgeIfDue(false);
+      syncHoldingsQuoteClock();
     });
   }
 
@@ -6242,12 +6246,66 @@
     }
   }
 
+  function holdingsQuoteOn() {
+    if (document.hidden || state.view !== "watch") return false;
+    if (!isFubonHoldingsGroup(activeWatchGroup())) return false;
+    if (!book.watch || book.watch.length < 1 || book.watch.length > 16) return false;
+    const open = isTwMarketOpen();
+    const misForce = M && M.isMisForceWindow && M.isMisForceWindow();
+    return !!(open || misForce);
+  }
+
+  function syncHoldingsQuoteClock() {
+    if (!holdingsQuoteOn()) {
+      if (holdingsQuoteTimer) {
+        clearInterval(holdingsQuoteTimer);
+        holdingsQuoteTimer = 0;
+      }
+      return;
+    }
+    if (holdingsQuoteTimer) return;
+    holdingsQuoteTimer = setInterval(function () {
+      paintHoldingsQuotesFast();
+    }, 1000);
+    paintHoldingsQuotesFast();
+  }
+
+  async function paintHoldingsQuotesFast() {
+    if (!holdingsQuoteOn() || holdingsQuoteBusy || !M || !M.holdingsQuotesFast) return;
+    const box = $("watch-list");
+    if (!box) return;
+    const codes = book.watch.map(function (item) {
+      return String((item && item.code) || "").trim().toUpperCase();
+    }).filter(Boolean);
+    if (!codes.length) return;
+    holdingsQuoteBusy = true;
+    try {
+      const board = await M.holdingsQuotesFast(codes);
+      if (!board) return;
+      book.watch.forEach(function (item) {
+        const code = String((item && item.code) || "").trim().toUpperCase();
+        const q = code && board[code];
+        if (q && q.price > 0) rememberWatchQuoteForItem(item, q);
+      });
+      paintCurrentWatchFromCache(box);
+    } catch (err) { /* 下一秒再試 */ }
+    finally {
+      holdingsQuoteBusy = false;
+    }
+  }
+
   // 先畫快取 → 先補目前群組報價（快）→ 再背景刷新全宇宙
   async function paintWatchQuotes() {
     const box = $("watch-list");
     if (!box || !book.watch.length) return;
     if (!box.querySelector("[data-watch-row]")) {
       renderWatch(true);
+      return;
+    }
+    if (holdingsQuoteOn()) {
+      paintCurrentWatchFromCache(box);
+      syncHoldingsQuoteClock();
+      await paintHoldingsQuotesFast();
       return;
     }
     paintCurrentWatchFromCache(box);
@@ -6591,6 +6649,11 @@
     }
     if (!mini && (isTapeJudgeWindow() || watchTapeHintsMissing())) {
       runTapeJudgeIfDue(true);
+    }
+    if (isFubonHoldingsGroup(activeWatchGroup())) {
+      syncHoldingsQuoteClock();
+      paintHoldingsQuotesFast();
+      return;
     }
     refreshWatchUniverse({ paint: true }).catch(function () { /* ignore */ });
   }

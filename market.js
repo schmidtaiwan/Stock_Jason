@@ -4755,6 +4755,131 @@
     throw lastErr || new Error("MIS 報價讀取失敗");
   }
 
+  /** 富邦庫存等少量代號：單包競速，不等 10 秒間隔，目標 1 秒內回到畫面。 */
+  async function misFetchRawFast(exCh) {
+    const abs = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=" +
+      encodeURIComponent(exCh) + "&json=1&delay=0";
+    const urls = [
+      abs,
+      "https://corsproxy.io/?" + encodeURIComponent(abs)
+    ];
+    const jobs = urls.map(function (url) {
+      return (async function () {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 800) : 0;
+        try {
+          const res = await fetch(url, ctrl ? { signal: ctrl.signal, cache: "no-store" } : { cache: "no-store" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const text = await res.text();
+          const start = text.indexOf("{");
+          const end = text.lastIndexOf("}");
+          if (start < 0 || end <= start) throw new Error("MIS 無 JSON");
+          const json = JSON.parse(text.slice(start, end + 1));
+          if (!(json && (json.msgArray || String(json.rtcode) === "0000"))) throw new Error("MIS 空包");
+          return json;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      })();
+    });
+    return await Promise.any(jobs);
+  }
+
+  async function yahooQuotesBurst(codes) {
+    const ids = [];
+    (codes || []).forEach(function (c) {
+      const id = String(c || "").trim().toUpperCase();
+      if (id && ids.indexOf(id) < 0) ids.push(id);
+    });
+    const out = {};
+    if (!ids.length) return out;
+    const symbols = [];
+    ids.forEach(function (id) {
+      symbols.push(id + ".TW");
+      symbols.push(id + ".TWO");
+    });
+    const url = "https://query1.finance.yahoo.com/v7/finance/quote?symbols=" + encodeURIComponent(symbols.join(","));
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 800) : 0;
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal, cache: "no-store" } : { cache: "no-store" });
+      if (timer) clearTimeout(timer);
+      if (!res.ok) return out;
+      const json = await res.json();
+      const rows = (json && json.quoteResponse && json.quoteResponse.result) || [];
+      rows.forEach(function (row) {
+        const sym = String(row.symbol || "").toUpperCase();
+        const code = sym.replace(/\.TW(O)?$/, "");
+        if (!code || ids.indexOf(code) < 0) return;
+        const price = num(row.regularMarketPrice);
+        if (!(price > 0) || out[code]) return;
+        out[code] = {
+          secid: "tw." + code,
+          code: code,
+          name: toTW(row.shortName || code),
+          price: price,
+          change: num(row.regularMarketChange),
+          pct: num(row.regularMarketChangePercent),
+          open: num(row.regularMarketOpen),
+          high: num(row.regularMarketDayHigh),
+          low: num(row.regularMarketDayLow),
+          ref: num(row.regularMarketPreviousClose),
+          volumeLots: num(row.regularMarketVolume) != null ? num(row.regularMarketVolume) / 1000 : null,
+          asOf: row.regularMarketTime ? row.regularMarketTime * 1000 : Date.now(),
+          delayMin: num(row.exchangeDataDelayedBy),
+          source: "yahoo"
+        };
+      });
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+    }
+    return out;
+  }
+
+  async function holdingsQuotesFast(codes) {
+    const ids = [];
+    (codes || []).forEach(function (c) {
+      const id = String(c || "").trim().toUpperCase();
+      if (id && ids.indexOf(id) < 0) ids.push(id);
+    });
+    if (!ids.length) return {};
+    const tokens = [];
+    ids.forEach(function (id) {
+      misExTokens(id).forEach(function (tok) {
+        if (tokens.indexOf(tok) < 0) tokens.push(tok);
+      });
+    });
+    function fromMis(json) {
+      const out = {};
+      if (!json || String(json.rtcode) !== "0000") return out;
+      (json.msgArray || []).forEach(function (row) {
+        const parsed = parseMisRow(row);
+        if (!parsed || !(parsed.price > 0)) return;
+        misQuoteCache.set(parsed.code, { at: Date.now(), quote: parsed });
+        out[parsed.code] = parsed;
+      });
+      return out;
+    }
+    const jobs = [
+      misFetchRawFast(tokens.join("|")).then(fromMis).catch(function () { return {}; }),
+      yahooQuotesBurst(ids)
+    ];
+    return await new Promise(function (resolve) {
+      let pending = jobs.length;
+      let best = {};
+      const finish = function (board) {
+        const n = board ? Object.keys(board).length : 0;
+        if (n > Object.keys(best).length) best = board;
+        pending -= 1;
+        if (n >= ids.length || pending <= 0) resolve(best);
+      };
+      jobs.forEach(function (job) {
+        job.then(finish).catch(function () { finish({}); });
+      });
+      setTimeout(function () { resolve(best); }, 900);
+    });
+  }
+
   function misCacheGet(code) {
     const hit = misQuoteCache.get(String(code || "").toUpperCase());
     if (!hit || hit.fromFubonDrive) return null;
@@ -9195,6 +9320,7 @@
     hasCjk: hasCjk,
     cnyesQuotes: cnyesQuotes,
     misQuotes: misQuotes,
+    holdingsQuotesFast: holdingsQuotesFast,
     misBook: misBook,
     stockPriceVolume: stockPriceVolume,
     analyzeTapeActors: analyzeTapeActors,
