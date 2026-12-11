@@ -1,6 +1,6 @@
 (function () {
-  const PAGE_BUILD = 333;
-  const PAGE_DATE = "2026-12-08";
+  const PAGE_BUILD = 334;
+  const PAGE_DATE = "2026-12-11";
   const PAGE_UPDATE_NOTES = {
     322: "自選股新增融資維持率（估）與融資餘額。",
     323: "點頁首「連線」即可展開五個連線燈號。",
@@ -10,7 +10,8 @@
     327: "均價換算自動帶入個股庫存股數與成本均價。",
     328: "動向新增費半對應台股今日點數預估、歷史模型與回測。",
     329: "修復台股點數預估讀取失敗，改用網站歷史資料與每日更新。",
-    330: "補齊最新費半收盤，強化歷史資料更新並排除未收盤日線。"
+    330: "補齊最新費半收盤，強化歷史資料更新並排除未收盤日線。",
+    334: "修復富邦庫存報價逾時與更新中斷，新增報價備援及時間提示。"
   };
   /** 足跡判斷：盤中 08:30–13:30 每 15 分鐘更新一次 */
   const TAPE_JUDGE_INTERVAL_MS = 15 * 60_000;
@@ -6001,6 +6002,7 @@
     const pctCell = row.querySelector("[data-watch-pct]");
     if (priceCell) {
       const miniPx = isWatchMini() ? " watch-mini-px" : "";
+      priceCell.title = m && Number(m.asOf) > 0 ? "報價時間：" + new Date(Number(m.asOf)).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" }) + " · " + (m.source || "") : "尚未取得報價時間";
       if (m && m.price != null && isFinite(m.price)) {
         let chg = m.change;
         if ((chg == null || !isFinite(chg)) && m.pct != null && isFinite(m.pct) && m.pct !== -100) {
@@ -6082,6 +6084,8 @@
     const code = watchCodeOf(item);
     const good = m && m.price != null && isFinite(m.price) && Number(m.price) > 0;
     if (good) {
+      const previous = code && watchQuoteCache[code];
+      if (previous && Number(previous.asOf) > 0 && Number(m.asOf) > 0 && Number(m.asOf) < Number(previous.asOf)) return previous;
       if (code) watchQuoteCache[code] = m;
       return m;
     }
@@ -6650,7 +6654,7 @@
     if (!mini && (isTapeJudgeWindow() || watchTapeHintsMissing())) {
       runTapeJudgeIfDue(true);
     }
-    if (isFubonHoldingsGroup(activeWatchGroup())) {
+    if (holdingsQuoteOn()) {
       syncHoldingsQuoteClock();
       paintHoldingsQuotesFast();
       return;

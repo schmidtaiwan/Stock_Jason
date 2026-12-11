@@ -4758,15 +4758,17 @@
   /** 富邦庫存等少量代號：單包競速，不等 10 秒間隔，目標 1 秒內回到畫面。 */
   async function misFetchRawFast(exCh) {
     const abs = "https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=" +
-      encodeURIComponent(exCh) + "&json=1&delay=0";
+      encodeURIComponent(exCh) + "&json=1&delay=0&_=" + Date.now();
     const urls = [
       abs,
-      "https://corsproxy.io/?" + encodeURIComponent(abs)
+      "https://corsproxy.io/?" + encodeURIComponent(abs),
+      "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(abs),
+      "https://r.jina.ai/" + abs
     ];
     const jobs = urls.map(function (url) {
       return (async function () {
         const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 800) : 0;
+        const timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 5000) : 0;
         try {
           const res = await fetch(url, ctrl ? { signal: ctrl.signal, cache: "no-store" } : { cache: "no-store" });
           if (!res.ok) throw new Error("HTTP " + res.status);
@@ -4775,7 +4777,10 @@
           const end = text.lastIndexOf("}");
           if (start < 0 || end <= start) throw new Error("MIS 無 JSON");
           const json = JSON.parse(text.slice(start, end + 1));
-          if (!(json && (json.msgArray || String(json.rtcode) === "0000"))) throw new Error("MIS 空包");
+          if (!(json && String(json.rtcode) === "0000" && (json.msgArray || []).some(function (row) {
+            const quote = parseMisRow(row);
+            return quote && quote.price > 0;
+          }))) throw new Error("MIS 空包");
           return json;
         } finally {
           if (timer) clearTimeout(timer);
@@ -4864,20 +4869,23 @@
       misFetchRawFast(tokens.join("|")).then(fromMis).catch(function () { return {}; }),
       yahooQuotesBurst(ids)
     ];
-    return await new Promise(function (resolve) {
-      let pending = jobs.length;
-      let best = {};
-      const finish = function (board) {
-        const n = board ? Object.keys(board).length : 0;
-        if (n > Object.keys(best).length) best = board;
-        pending -= 1;
-        if (n >= ids.length || pending <= 0) resolve(best);
-      };
-      jobs.forEach(function (job) {
-        job.then(finish).catch(function () { finish({}); });
+    const best = {};
+    function merge(board) {
+      Object.keys(board || {}).forEach(function (id) {
+        const q = board[id], old = best[id];
+        if (q && q.price > 0 && (!old || Number(q.asOf || 0) > Number(old.asOf || 0))) best[id] = q;
       });
-      setTimeout(function () { resolve(best); }, 900);
+    }
+    await Promise.all(jobs.map(async function (job) { merge(await job); }));
+    const missing = ids.filter(function (id) { return !best[id]; });
+    await mapPool(missing, 4, async function (id) {
+      try {
+        const q = await withTimeout(yahooQuote("tw." + id), 8000);
+        if (q && q.price > 0) merge({ [id]: q });
+      } catch (err) { /* 保留現有報價，下一輪重試 */ }
     });
+    Object.keys(best).forEach(function (id) { misQuoteCache.set(id, { at: Date.now(), quote: best[id] }); });
+    return best;
   }
 
   function misCacheGet(code) {
@@ -5075,6 +5083,7 @@
         if (byCode[id] && byCode[id].price > 0) return;
         const hit = misQuoteCache.get(id);
         if (!hit || hit.fromFubonDrive || !hit.quote || !(hit.quote.price > 0)) return;
+        if (isTwSessionOpen() && !misCacheGet(id)) return;
         // 休市可沿用 MIS／Yahoo 快取；富邦快取不再當成交價
         if (bridgeOn || !isTwSessionOpen()) {
           byCode[id] = hit.quote;
